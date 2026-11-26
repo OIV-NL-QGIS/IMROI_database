@@ -196,6 +196,52 @@ CREATE TABLE mobiel_sync.werkvoorraad_vlak (
 );
 CREATE INDEX werkvoorraad_vlak_geom_gist ON mobiel_sync.werkvoorraad_vlak USING gist (geom);
 
+CREATE OR REPLACE FUNCTION mobiel_sync.bepaal_koppeling(p_geom geometry, p_bouwlaag_object text, p_bouwlaag integer DEFAULT NULL::integer, p_max_afstand_bouwlaag numeric DEFAULT 50, p_max_afstand_object numeric DEFAULT 100)
+ RETURNS mobiel_sync.koppeling
+ LANGUAGE plpgsql
+AS $function$
+DECLARE
+    resultaat mobiel_sync.koppeling;
+    p_ref geometry(Point);
+BEGIN
+
+    -- Gebruik altijd één representatief punt
+    p_ref := mobiel_sync.referentiepunt(p_geom);
+
+    IF p_bouwlaag_object = 'bouwlaag' THEN
+
+        SELECT
+            b.id,
+            NULL::integer
+        INTO resultaat
+        FROM objecten.bouwlagen b
+        WHERE b.self_deleted = 'infinity'
+          AND b.bouwlaag = p_bouwlaag
+          AND ST_DWithin(b.geom, p_ref, p_max_afstand_bouwlaag)
+        ORDER BY b.geom <-> p_ref
+        LIMIT 1;
+
+    ELSIF p_bouwlaag_object = 'object' THEN
+
+        SELECT
+            NULL::integer,
+            t.object_id
+        INTO resultaat
+        FROM objecten.terrein t
+        WHERE t.parent_deleted = 'infinity'
+          AND t.self_deleted = 'infinity'
+          AND ST_DWithin(t.geom, p_ref, p_max_afstand_object)
+        ORDER BY t.geom <-> p_ref
+        LIMIT 1;
+
+    END IF;
+
+    RETURN resultaat;
+
+END;
+$function$
+;
+
 CREATE OR REPLACE VIEW mobiel_sync.annotaties
 AS SELECT annotaties.id,
     annotaties.geom,
@@ -1286,53 +1332,6 @@ AS SELECT DISTINCT o.id,
 CREATE TYPE mobiel_sync.koppeling AS (
 	bouwlaag_id int4,
 	object_id int4);
-
-CREATE OR REPLACE FUNCTION mobiel_sync.bepaal_koppeling(p_geom geometry, p_bouwlaag_object text, p_bouwlaag integer DEFAULT NULL::integer, p_max_afstand_bouwlaag numeric DEFAULT 50, p_max_afstand_object numeric DEFAULT 100)
- RETURNS mobiel_sync.koppeling
- LANGUAGE plpgsql
-AS $function$
-DECLARE
-    resultaat mobiel_sync.koppeling;
-    p_ref geometry(Point);
-BEGIN
-
-    -- Gebruik altijd één representatief punt
-    p_ref := mobiel_sync.referentiepunt(p_geom);
-
-    IF p_bouwlaag_object = 'bouwlaag' THEN
-
-        SELECT
-            b.id,
-            NULL::integer
-        INTO resultaat
-        FROM objecten.bouwlagen b
-        WHERE b.self_deleted = 'infinity'
-          AND b.bouwlaag = p_bouwlaag
-          AND ST_DWithin(b.geom, p_ref, p_max_afstand_bouwlaag)
-        ORDER BY b.geom <-> p_ref
-        LIMIT 1;
-
-    ELSIF p_bouwlaag_object = 'object' THEN
-
-        SELECT
-            NULL::integer,
-            t.object_id
-        INTO resultaat
-        FROM objecten.terrein t
-        WHERE t.parent_deleted = 'infinity'
-          AND t.self_deleted = 'infinity'
-          AND ST_DWithin(t.geom, p_ref, p_max_afstand_object)
-        ORDER BY t.geom <-> p_ref
-        LIMIT 1;
-
-    END IF;
-
-    RETURN resultaat;
-
-END;
-$function$
-;
-
 
 CREATE OR REPLACE FUNCTION mobiel_sync.bepaal_type(p_brontabel text, p_symbol_name text)
  RETURNS text
