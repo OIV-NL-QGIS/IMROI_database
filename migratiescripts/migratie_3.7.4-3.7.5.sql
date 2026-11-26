@@ -196,6 +196,42 @@ CREATE TABLE mobiel_sync.werkvoorraad_vlak (
 );
 CREATE INDEX werkvoorraad_vlak_geom_gist ON mobiel_sync.werkvoorraad_vlak USING gist (geom);
 
+CREATE OR REPLACE FUNCTION mobiel_sync.referentiepunt(p_geom geometry)
+ RETURNS geometry
+ LANGUAGE plpgsql
+ IMMUTABLE
+AS $function$
+BEGIN
+    CASE GeometryType(p_geom)
+        WHEN 'POINT' THEN
+            RETURN p_geom;
+        WHEN 'MULTIPOINT' THEN
+            RETURN ST_Centroid(p_geom);
+        WHEN 'LINESTRING' THEN
+            RETURN ST_LineInterpolatePoint(p_geom, 0.5);
+        WHEN 'MULTILINESTRING' THEN
+            RETURN ST_LineInterpolatePoint(
+                ST_LineMerge(p_geom),
+                0.5
+            );
+
+        WHEN 'POLYGON' THEN
+            RETURN ST_Centroid(p_geom);
+        WHEN 'MULTIPOLYGON' THEN
+            RETURN ST_Centroid(p_geom);
+        ELSE
+            RETURN ST_Centroid(p_geom);
+
+    END CASE;
+
+END;
+$function$
+;
+
+CREATE TYPE mobiel_sync.koppeling AS (
+	bouwlaag_id int4,
+	object_id int4);
+
 CREATE OR REPLACE FUNCTION mobiel_sync.bepaal_koppeling(p_geom geometry, p_bouwlaag_object text, p_bouwlaag integer DEFAULT NULL::integer, p_max_afstand_bouwlaag numeric DEFAULT 50, p_max_afstand_object numeric DEFAULT 100)
  RETURNS mobiel_sync.koppeling
  LANGUAGE plpgsql
@@ -1328,10 +1364,6 @@ AS SELECT DISTINCT o.id,
                     max(historie.datum_aangemaakt) AS datum_aangemaakt
                    FROM objecten.historie
                   GROUP BY historie.object_id) x ON x.object_id = h_1.object_id AND x.datum_aangemaakt = h_1.datum_aangemaakt) h ON h.object_id = o.id;
-
-CREATE TYPE mobiel_sync.koppeling AS (
-	bouwlaag_id int4,
-	object_id int4);
 
 CREATE OR REPLACE FUNCTION mobiel_sync.bepaal_type(p_brontabel text, p_symbol_name text)
  RETURNS text
@@ -4219,46 +4251,6 @@ $procedure$
 ;
 
 -- DROP FUNCTION mobiel_sync.referentiepunt(geometry);
-
-CREATE OR REPLACE FUNCTION mobiel_sync.referentiepunt(p_geom geometry)
- RETURNS geometry
- LANGUAGE plpgsql
- IMMUTABLE
-AS $function$
-BEGIN
-
-    CASE GeometryType(p_geom)
-
-        WHEN 'POINT' THEN
-            RETURN p_geom;
-
-        WHEN 'MULTIPOINT' THEN
-            RETURN ST_Centroid(p_geom);
-
-        WHEN 'LINESTRING' THEN
-            RETURN ST_LineInterpolatePoint(p_geom, 0.5);
-
-        WHEN 'MULTILINESTRING' THEN
-            RETURN ST_LineInterpolatePoint(
-                ST_LineMerge(p_geom),
-                0.5
-            );
-
-        WHEN 'POLYGON' THEN
-            RETURN ST_Centroid(p_geom);
-
-        WHEN 'MULTIPOLYGON' THEN
-            RETURN ST_Centroid(p_geom);
-
-        ELSE
-            RETURN ST_Centroid(p_geom);
-
-    END CASE;
-
-END;
-$function$
-;
-
 CREATE OR REPLACE FUNCTION mobiel_sync.registreer_conflict(p_tabel regclass, p_werkvoorraad_id integer, p_oiv jsonb DEFAULT NULL::jsonb, p_mobiel jsonb DEFAULT NULL::jsonb)
  RETURNS void
  LANGUAGE plpgsql
