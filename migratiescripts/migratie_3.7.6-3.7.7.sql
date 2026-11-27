@@ -2467,8 +2467,10 @@ SELECT geom, datum_aangemaakt, datum_gewijzigd, soort, "label", object_id, rotat
 FROM objecten.points_of_interest
 WHERE soort IN ('Omvormer', 'Stuwrichting ventilaties');
 
+ALTER TABLE objecten.points_of_interest DISABLE TRIGGER trg_set_delete;
 DELETE FROM objecten.points_of_interest WHERE soort IN ('Omvormer', 'Stuwrichting ventilaties');
 DELETE FROM objecten.points_of_interest_type WHERE symbol_name IN ('poi025', 'poi040');
+ALTER TABLE objecten.points_of_interest enABLE TRIGGER trg_set_delete;
 
 UPDATE objecten.afw_binnendekking_type SET tabbladen = jsonb_build_object('Bouwlaag', tabbladen::jsonb -> 'Bouwlaag')::json;
 UPDATE objecten.ruimten_type SET tabbladen = jsonb_build_object('Bouwlaag', tabbladen::jsonb -> 'Bouwlaag')::json;
